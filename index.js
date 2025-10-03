@@ -47,6 +47,7 @@ class PlayerUnit {
         this.playerLocation = playerLocation;
         this.direction = direction;
         this.color = color;
+        this.moving = false;
     }
 }
 
@@ -58,6 +59,140 @@ let player2Unit = new PlayerUnit(player2Location, DIRECTION_UP, 'orange');
 
 
 let playerUnits = [player1Unit, player2Unit];
+
+class Game {
+    #iterationNumber = 0;
+    #lastUpdateTime = null;
+    mapLayout;
+    playerUnits;
+
+    constructor(mapLayout, playerUnits) {
+        this.mapLayout = mapLayout;
+        this.playerUnits = playerUnits;
+    }
+
+    process() {
+        const now = Date.now();
+        let lastUpdateTime = this.#lastUpdateTime;
+        const timeElapsedSinceLastGameUpdate = now - lastUpdateTime;
+        const ITERATION_DURATION = 100;
+        let numberOfGameIterationsToProcess;
+        if (lastUpdateTime != null) {
+            numberOfGameIterationsToProcess = Math.floor(timeElapsedSinceLastGameUpdate / ITERATION_DURATION);
+        } else {
+            numberOfGameIterationsToProcess = 1;
+        }
+
+        if (numberOfGameIterationsToProcess > 0) {
+            let i = 0;
+            while (i < numberOfGameIterationsToProcess) {
+                i++;
+                gameIterationNumber++;
+                this.#processNextIteration();
+                draw();
+            }
+            this.#lastUpdateTime = now;
+        }
+    }
+
+    #processNextIteration() {
+        this.#iterationNumber++;
+        console.log("=====================================");
+        console.log(`Iteration #${this.#iterationNumber}`);
+        this.#movePlayers();
+    }
+
+    #getPlayerUnit(playerNumber) {
+        if (playerNumber !== 1 && playerNumber !== 2) {
+            throw new Error('Player ' + playerNumber + ' does not exist');
+        }
+        return this.playerUnits[playerNumber - 1];
+    }
+
+    #getOtherPlayerUnits(playerNumber) {
+        if (playerNumber !== 1 && playerNumber !== 2) {
+            throw new Error('Player ' + playerNumber + ' does not exist');
+        }
+        return this.playerUnits.filter((_, i) => i !== playerNumber - 1);
+    }
+
+    #movePlayers() {
+        console.log("----------------------------");
+        this.playerUnits.forEach((playerUnit, index) => {
+            const playerNumber = index + 1;
+            if (playerUnit.moving) {
+                console.log('Player location before = ' + playerUnit.playerLocation);
+                const nextDesirableCoordinates = new PlayerLocation(playerUnit.playerLocation.x, playerUnit.playerLocation.y);
+                switch (playerUnit.direction) {
+                    case DIRECTION_UP:
+                        nextDesirableCoordinates.y = playerUnit.playerLocation.y - 1;
+                        break;
+                    case DIRECTION_DOWN:
+                        nextDesirableCoordinates.y = playerUnit.playerLocation.y + 1;
+                        break;
+                    case DIRECTION_LEFT:
+                        nextDesirableCoordinates.x = playerUnit.playerLocation.x - 1;
+                        break;
+                    case DIRECTION_RIGHT:
+                        nextDesirableCoordinates.x = playerUnit.playerLocation.x + 1;
+                        break;
+                }
+                console.log(`Next desirable location is (${nextDesirableCoordinates.x}, ${nextDesirableCoordinates.y})`);
+
+                let canMoveToDesirableLocation = true;
+                if (nextDesirableCoordinates.x < 0
+                    || nextDesirableCoordinates.x > maxCellIndex
+                    || nextDesirableCoordinates.y < 0
+                    || nextDesirableCoordinates.y > maxCellIndex) {
+                    console.log(`Desirable location is out of map`);
+                    canMoveToDesirableLocation = false;
+                } else if (this.mapLayout[nextDesirableCoordinates.y][nextDesirableCoordinates.x] === W) {
+                    console.log(`Desirable location is blocked by wall`);
+                    canMoveToDesirableLocation = false;
+                }
+                let playersAtSameCoordinates = this.#getOtherPlayerUnits(playerNumber)
+                    .filter((_, i) => _.playerLocation.x === nextDesirableCoordinates.x && _.playerLocation.y === nextDesirableCoordinates.y);
+                if (playersAtSameCoordinates.length > 0) {
+                    console.log(`There are players in desirable location`);
+                    canMoveToDesirableLocation = false;
+                }
+
+                if (canMoveToDesirableLocation) {
+                    console.log('Can move to desirable location');
+                    playerUnit.playerLocation = nextDesirableCoordinates;
+                }
+            }
+
+            console.log('Player location after = ' + playerUnit.playerLocation);
+        });
+    }
+
+    changePlayerDirection(playerNumber, direction) {
+        let playerUnit = this.#getPlayerUnit(playerNumber);
+        if (playerUnit.direction !== direction) {
+            console.log(`Player ${playerNumber} changed direction into ${direction}`);
+            playerUnit.direction = direction;
+        }
+    }
+
+    startPlayerMovement(playerNumber) {
+        let playerUnit = this.#getPlayerUnit(playerNumber);
+        if (!playerUnit.moving) {
+            console.log(`Player ${playerNumber} started movement`);
+            playerUnit.moving = true;
+        }
+    }
+
+    stopPlayerMovement(playerNumber) {
+        let playerUnit = this.#getPlayerUnit(playerNumber);
+        if (playerUnit.moving) {
+            console.log(`Player ${playerNumber} stopped movement`);
+            playerUnit.moving = false;
+        }
+    }
+}
+
+const game = new Game(mapLayout, playerUnits);
 
 function drawPlayerUnit(playerUnit) {
     const EMPTY_SECTOR_ANGLE = Math.PI / 3;
@@ -111,74 +246,12 @@ function draw() {
     playerUnits.forEach(unit => drawPlayerUnit(unit));
 }
 
-function movePlayers() {
-    // playerUnits.forEach(unit => {
-    //     switch (unit.direction) {
-    //         case DIRECTION_UP:
-    //             unit.playerLocation.y = Math.min(0, Math.max(cellSize, unit.playerLocation.y - 1));
-    //             break;
-    //         case DIRECTION_DOWN:
-    //             unit.playerLocation.y = Math.min(0, Math.max(cellSize, unit.playerLocation.y + 1));
-    //             break;
-    //         case DIRECTION_LEFT:
-    //             unit.playerLocation.x = Math.min(0, Math.max(cellSize, unit.playerLocation.x - 1));
-    //             break;
-    //         case DIRECTION_RIGHT:
-    //             unit.playerLocation.x = Math.min(0, Math.max(cellSize, unit.playerLocation.x + 1));
-    //             break;
-    //     }
-    // })
-    console.log('Player location before = ' + player1Unit.playerLocation);
-    switch (player1Unit.direction) {
-        case DIRECTION_UP:
-            player1Unit.playerLocation.y = Math.max(0, player1Unit.playerLocation.y - 1);
-            break;
-        case DIRECTION_DOWN:
-            player1Unit.playerLocation.y = Math.min(maxCellIndex, player1Unit.playerLocation.y + 1);
-            break;
-        case DIRECTION_LEFT:
-            player1Unit.playerLocation.x = Math.max(0, player1Unit.playerLocation.x - 1);
-            break;
-        case DIRECTION_RIGHT:
-            player1Unit.playerLocation.x = Math.min(maxCellIndex, player1Unit.playerLocation.x + 1);
-            break;
-    }
-
-    console.log('Player location after = ' + player1Unit.playerLocation);
-}
-
-function processGameStep() {
-    movePlayers();
-}
-
 let lastUpdateTime = null;
 
 let gameIterationNumber = 0;
 
 function gameLoop(timestamp) {
-    const now = Date.now();
-    let timeElapsedSinceLastGameUpdate = now - lastUpdateTime;
-    const ITERATION_DURATION = 1000;
-    let numberOfGameIterationsToProcess;
-    if (lastUpdateTime != null) {
-        numberOfGameIterationsToProcess = Math.floor(timeElapsedSinceLastGameUpdate / ITERATION_DURATION);
-    } else {
-        numberOfGameIterationsToProcess = 1;
-    }
-
-    if (numberOfGameIterationsToProcess > 0) {
-        console.log(numberOfGameIterationsToProcess)
-        let i = 0;
-        while (i < numberOfGameIterationsToProcess) {
-            console.log("---" + i);
-            i++;
-            gameIterationNumber++;
-            console.log(`Iteration #${gameIterationNumber}`);
-            processGameStep();
-            draw();
-        }
-        lastUpdateTime = now;
-    }
+    game.process(timestamp);
 
     requestAnimationFrame(gameLoop);
 }
@@ -186,21 +259,66 @@ function gameLoop(timestamp) {
 gameLoop(lastUpdateTime);
 
 
-document.addEventListener('keydown', (key) => {
-    console.log(key);
+function getDirectionAndPlayerNumberByKey(key) {
+    let direction;
+    let playerNumber;
     switch (key.key) {
         case 'w':
-            player1Unit.direction = DIRECTION_UP;
+            direction = DIRECTION_UP;
+            playerNumber = 1;
             break;
         case 'a':
-            player1Unit.direction = DIRECTION_LEFT;
+            direction = DIRECTION_LEFT;
+            playerNumber = 1;
             break;
         case 's':
-            player1Unit.direction = DIRECTION_DOWN;
+            direction = DIRECTION_DOWN;
+            playerNumber = 1;
             break;
         case 'd':
-            player1Unit.direction = DIRECTION_RIGHT;
+            direction = DIRECTION_RIGHT;
+            playerNumber = 1;
+            break;
+        case 'ArrowUp':
+            direction = DIRECTION_UP;
+            playerNumber = 2;
+            break;
+        case 'ArrowLeft':
+            direction = DIRECTION_LEFT;
+            playerNumber = 2;
+            break;
+        case 'ArrowDown':
+            direction = DIRECTION_DOWN;
+            playerNumber = 2;
+            break;
+        case 'ArrowRight':
+            direction = DIRECTION_RIGHT;
+            playerNumber = 2;
             break;
     }
-    console.log(player1Unit.direction);
+    if (playerNumber) {
+        return {
+            direction: direction,
+            playerNumber: playerNumber,
+        };
+    } else {
+        return null;
+    }
+}
+
+document.addEventListener('keydown', (key) => {
+    const directionAndPlayerNumber = getDirectionAndPlayerNumberByKey(key,);
+
+    if (directionAndPlayerNumber) {
+        game.changePlayerDirection(directionAndPlayerNumber.playerNumber, directionAndPlayerNumber.direction);
+        game.startPlayerMovement(directionAndPlayerNumber.playerNumber);
+    }
+})
+
+document.addEventListener('keyup', (key) => {
+    const directionAndPlayerNumber = getDirectionAndPlayerNumberByKey(key,);
+
+    if (directionAndPlayerNumber) {
+        game.stopPlayerMovement(directionAndPlayerNumber.playerNumber);
+    }
 })
