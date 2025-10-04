@@ -1,6 +1,8 @@
 const canvas = document.getElementById("canvas")
+const hpCanvas = document.getElementById("hp-canvas")
 
 const context = canvas.getContext("2d");
+const hpCanvasContext = hpCanvas.getContext("2d");
 canvas.width = 600;
 canvas.height = 600;
 
@@ -46,7 +48,7 @@ const PLAYER_STATE_MOVING = 'M';
 const PLAYER_STATE_LAUNCHING = 'L';
 
 
-const INITIAL_HEALTH = 3;
+const INITIAL_HEALTH = 10;
 
 class PlayerUnit {
     constructor(playerLocation, direction, color, playerNumber) {
@@ -399,6 +401,23 @@ function draw() {
     drawMap();
     drawMissiles();
     playerUnits.forEach(unit => drawPlayerUnit(unit));
+
+    hpCanvasContext.clearRect(0, 0, hpCanvas.width, hpCanvas.height);
+    const maxHealthBarLength = hpCanvas.width / playerUnits.length;
+    const healthBarWidth = hpCanvas.height;
+
+    playerUnits.forEach((playerUnit, index) => {
+       let actualPlayerHeathBarLength = maxHealthBarLength * playerUnit.health / INITIAL_HEALTH;
+       hpCanvasContext.fillStyle = playerUnit.color;
+       hpCanvasContext.fillRect(maxHealthBarLength * index, 0, actualPlayerHeathBarLength, healthBarWidth);
+
+        hpCanvasContext.fillStyle = "gray";   // text color
+        hpCanvasContext.font = "20px Arial";   // font size and family
+        hpCanvasContext.textAlign = "center";  // center horizontally
+        hpCanvasContext.textBaseline = "middle"; // center vertically
+        const textLabelXCoordinate = maxHealthBarLength * index + 0.5 * maxHealthBarLength;
+        hpCanvasContext.fillText(`Player #${playerUnit.playerNumber}`, textLabelXCoordinate, healthBarWidth / 2);
+    });
 }
 
 
