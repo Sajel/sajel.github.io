@@ -10,10 +10,10 @@ const E = '';
 const W = '*';
 const mapLayout = [
     [E, W, E, E, E, E, E, E, E, E],
-    [E, E, E, E, E, E, W, E, E, E],
-    [E, E, E, E, E, E, E, E, E, E],
-    [E, E, E, E, E, E, E, E, E, E],
-    [E, E, E, E, E, E, E, E, E, E],
+    [E, E, E, E, W, E, W, E, E, E],
+    [E, E, E, E, W, E, W, E, E, E],
+    [E, E, E, E, W, E, W, E, E, E],
+    [E, E, E, E, W, E, E, E, E, E],
     [E, E, E, E, E, E, E, E, E, E],
     [E, E, E, E, E, E, E, E, E, E],
     [E, E, E, E, E, E, E, E, E, E],
@@ -46,22 +46,27 @@ const PLAYER_STATE_MOVING = 'M';
 const PLAYER_STATE_LAUNCHING = 'L';
 
 
+const INITIAL_HEALTH = 3;
+
 class PlayerUnit {
-    constructor(playerLocation, direction, color) {
+    constructor(playerLocation, direction, color, playerNumber) {
         this.playerLocation = playerLocation;
         this.direction = direction;
         this.color = color;
         this.moving = false;
         this.requestedMissileLaunch = false;
         this.state = PLAYER_STATE_MOVING;
+        this.receivedDamageLastRound = false;
+        this.health = INITIAL_HEALTH;
+        this.playerNumber = playerNumber;
     }
 }
 
 let player1Location = new MapCoordinates(1, 5);
-let player1Unit = new PlayerUnit(player1Location, DIRECTION_RIGHT, 'yellow');
+let player1Unit = new PlayerUnit(player1Location, DIRECTION_RIGHT, 'yellow', 1);
 
 let player2Location = new MapCoordinates(3, 7);
-let player2Unit = new PlayerUnit(player2Location, DIRECTION_UP, 'orange');
+let player2Unit = new PlayerUnit(player2Location, DIRECTION_UP, 'orange', 2);
 
 
 let playerUnits = [player1Unit, player2Unit];
@@ -74,23 +79,28 @@ class Missile {
     }
 }
 
+const GAME_STATE_ACTIVE = 'ACTIVE';
+const GAME_STATE_FINISHED = 'FINISHED';
+
 class Game {
     #iterationNumber = 0;
     #lastUpdateTime = null;
     mapLayout;
     playerUnits;
     missiles = [];
+    winnerPlayer;
 
     constructor(mapLayout, playerUnits) {
         this.mapLayout = mapLayout;
         this.playerUnits = playerUnits;
+        this.state = GAME_STATE_ACTIVE;
     }
 
     process() {
         const now = Date.now();
         let lastUpdateTime = this.#lastUpdateTime;
         const timeElapsedSinceLastGameUpdate = now - lastUpdateTime;
-        const ITERATION_DURATION = 100;
+        const ITERATION_DURATION = 50;
         let numberOfGameIterationsToProcess;
         if (lastUpdateTime != null) {
             numberOfGameIterationsToProcess = Math.floor(timeElapsedSinceLastGameUpdate / ITERATION_DURATION);
@@ -110,21 +120,31 @@ class Game {
     }
 
     #processNextIteration() {
+        if (this.state === GAME_STATE_FINISHED) {
+            return;
+        }
         this.#iterationNumber++;
         console.log("=====================================");
         console.log(`Iteration #${this.#iterationNumber}`);
-        this.resetLaunchingPlayersToMoving();
+        this.#resetPlayersTemporalEffects();
         this.#moveMissiles();
+        if (this.state === GAME_STATE_FINISHED) {
+            alert(`Game is finished. Player ${this.winnerPlayer.playerNumber} won!`);
+            return;
+        }
         this.#launchMissiles();
         if (this.#iterationNumber % 2 === 0) {
             this.#movePlayers();
         }
     }
 
-    resetLaunchingPlayersToMoving() {
+    #resetPlayersTemporalEffects() {
         this.playerUnits.forEach(playerUnit => {
             if (playerUnit.state === PLAYER_STATE_LAUNCHING) {
                 playerUnit.state = PLAYER_STATE_MOVING;
+            }
+            if (playerUnit.receivedDamageLastRound) {
+                playerUnit.receivedDamageLastRound = false;
             }
         });
     }
@@ -167,17 +187,28 @@ class Game {
             let playersAtSameCoordinates = this.playerUnits
                 .filter((_, i) => _.playerLocation.x === nextDesirableCoordinates.x && _.playerLocation.y === nextDesirableCoordinates.y);
             if (playersAtSameCoordinates.length > 0) {
-                let hitPlayer = playersAtSameCoordinates[0];
-                //todo mark player as hit?
+                let damagedPlayer = playersAtSameCoordinates[0];
+                this.#damagePlayer(damagedPlayer);
                 return;
             }
 
-
             missile.coordinates = nextDesirableCoordinates;
             remainedMissiles.push(missile);
-
         });
         this.missiles = remainedMissiles;
+    }
+
+    #damagePlayer(damagedPlayerUnit) {
+        damagedPlayerUnit.receivedDamageLastRound = true;
+        damagedPlayerUnit.health = damagedPlayerUnit.health - 1;
+        if (damagedPlayerUnit.health === 0) {
+            this.#processPlayerUnitDeath(damagedPlayerUnit);
+        }
+    }
+
+    #processPlayerUnitDeath(deadPlayerUnit) {
+        this.state = GAME_STATE_FINISHED;
+        this.winnerPlayer = this.#getOtherPlayerUnits(deadPlayerUnit.playerNumber)[0];
     }
 
     #getPlayerUnit(playerNumber) {
@@ -253,6 +284,9 @@ class Game {
     }
 
     changePlayerDirection(playerNumber, direction) {
+        if (this.state === GAME_STATE_FINISHED) {
+            return;
+        }
         let playerUnit = this.#getPlayerUnit(playerNumber);
         if (playerUnit.direction !== direction) {
             console.log(`Player ${playerNumber} changed direction into ${direction}`);
@@ -313,7 +347,11 @@ function drawPlayerUnit(playerUnit) {
             break;
     }
 
-    context.fillStyle = playerUnit.color;
+    if (playerUnit.receivedDamageLastRound) {
+        context.fillStyle = 'red';
+    } else {
+        context.fillStyle = playerUnit.color;
+    }
     context.beginPath();
     context.moveTo(playerUnit.playerLocation.x * cellSize + cellSize / 2, playerUnit.playerLocation.y * cellSize + cellSize / 2);
     let radius = (cellSize / 2) * PLAYER_UNIT_SIZE_SCALE;
